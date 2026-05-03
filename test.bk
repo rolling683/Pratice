@@ -1,0 +1,69 @@
+# import operator
+# from typing import Annotated, TypedDict, Union
+
+# from langchain_openai import ChatOpenAI
+# from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
+# from langchain_core.tools import tool
+# from langgraph.graph import StateGraph, END
+# from langgraph.prebuilt import ToolNode
+
+
+# # --- 第一步：定義工具 (Tools) ---
+# @tool
+# def get_weather(city: str):
+#     """查詢指定城市的天氣。"""
+#     if "台北" in city:
+#         return "台北目前氣溫 125°C，晴時多雲。"
+#     return f"{city} 的天氣目前無法取得，但通常很舒適。"
+
+# tools = [get_weather]
+# tool_node = ToolNode(tools)
+
+# # --- 第二步：定義狀態 (State) ---
+# class AgentState(TypedDict):
+#     # 使用 Annotated 與 operator.add，讓新訊息能自動附加到列表後方
+#     messages: Annotated[list[BaseMessage], operator.add]
+
+# # --- 第三步：定義邏輯節點 (Nodes) ---
+# model = ChatOpenAI(model="qwen3.5-2b", temperature=0, base_url="http://localhost:1234/v1", api_key="").bind_tools(tools)
+
+# def call_model(state: AgentState):
+#     """呼叫模型進行推理"""
+#     response = model.invoke(state["messages"])
+#     return {"messages": [response]}
+
+# def should_continue(state: AgentState):
+#     """判斷是否需要繼續執行工具"""
+#     last_message = state["messages"][-1]
+#     # 如果模型有呼叫工具，則走向 'tools' 節點
+#     if last_message.tool_calls:
+#         return "tools"
+#     # 否則結束
+#     return END
+
+# # --- 第四步：建構圖 (Graph) ---
+# workflow = StateGraph(AgentState)
+
+# # 新增節點
+# workflow.add_node("agent", call_model)
+# workflow.add_node("tools", tool_node)
+
+# # 設定進入點
+# workflow.set_entry_point("agent")
+
+# # 設定條件邊緣 (Conditional Edges)
+# workflow.add_conditional_edges(
+#     "agent",
+#     should_continue,
+# )
+
+# # 固定邊緣：執行完工具後，必須回到 agent 進行下一輪推理
+# workflow.add_edge("tools", "agent")
+
+# # 編譯
+# app = workflow.compile()
+
+# # --- 第五步：測試執行 ---
+# inputs = {"messages": [HumanMessage(content="請問台北現在天氣如何？")]}
+# for chunk in app.stream(inputs, stream_mode="values"):
+#     chunk["messages"][-1].pretty_print()
